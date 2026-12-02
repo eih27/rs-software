@@ -33,6 +33,7 @@ from src.rs_py.utils.util import load_choices
 from src.rs_py.utils.config import CONFIG
 import src.rs_py.model.fit_geometric_models as rs
 from rng_control import initialize_random_state
+from rs_tools.compare import match_datasets
 
 DATASET_COLORS = ("#1F4E8C", "#6FA8DC")   # dataset 1 / dataset 2: two blues
 SURROGATE_COLOR = "#D62728"               # all surrogate curves: one red
@@ -103,7 +104,7 @@ def compute_disparity(coords1, coords2, stims1=None, stims2=None):
     c2 = coords2 - coords2.mean(axis=0)
     R, _ = orthogonal_procrustes(c1, c2)
     c2_aligned = c2 @ R.T
-    return np.linalg.norm(c1 - c2_aligned, 'fro') / np.linalg.norm(c2, 'fro') ** 2
+    return np.linalg.norm(c1 - c2_aligned, 'fro') ** 2 / np.linalg.norm(c2_aligned, 'fro') ** 2
 
 
 def pool_observations(resp1, rep1, resp2, rep2):
@@ -402,6 +403,14 @@ st.caption(f"{dim}D · {n_surrogates} surrogates · {max_iterations} max iterati
 with st.spinner("Loading files..."):
     resp1, rep1, stims1 = load_mat(path1)
     resp2, rep2, stims2 = load_mat(path2)
+
+# same trial, same key in both datasets (stimuli matched by name)
+try:
+    resp2, rep2, stims2 = match_datasets(resp1, rep1, stims1, resp2, rep2, stims2)
+except ValueError as e:
+    st.error(str(e))
+    remove_temp_copies(path1, path2)
+    st.stop()
 
 total_triads1 = sum(rep1.values())
 total_triads2 = sum(rep2.values())

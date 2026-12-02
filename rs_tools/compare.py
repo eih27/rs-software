@@ -52,7 +52,50 @@ def procrustes_disparity(coords1, stims1, coords2, stims2):
     c1 = coords1[i1].copy(); c2 = coords2[i2].copy()
     c1 -= c1.mean(0); c2 -= c2.mean(0)
     R, _ = orthogonal_procrustes(c1, c2)
-    return np.linalg.norm(c1 - c2 @ R.T, 'fro') / np.linalg.norm(c2, 'fro') ** 2, len(shared)
+    c2R = c2 @ R.T
+    return np.linalg.norm(c1 - c2R, 'fro') ** 2 / np.linalg.norm(c2R, 'fro') ** 2, len(shared)
+
+
+def match_datasets(resp1, rep1, stims1, resp2, rep2, stims2):
+    """Write dataset B in dataset A's terms, so that the same trial has the same key in both.
+
+    Stimuli are matched by name. A trial that B writes with the two stimuli of a pair in the
+    other order is rewritten the way A writes it. If the two pairs are also exchanged, the count
+    is reversed, because it counts how often the first pair was judged more different.
+
+    Returns resp2, rep2, stims2 (stims2 in A's order).
+    Raises ValueError if the two datasets do not have the same stimuli.
+    """
+    names1, names2 = list(stims1), list(stims2)
+    if len(set(names1)) != len(names1) or len(set(names2)) != len(names2):
+        raise ValueError("A stimulus name appears more than once in one of the datasets.")
+    if set(names1) != set(names2):
+        only1 = ", ".join(sorted(str(s) for s in set(names1) - set(names2))) or "none"
+        only2 = ", ".join(sorted(str(s) for s in set(names2) - set(names1))) or "none"
+        raise ValueError("The two datasets must have the same stimuli. "
+                         f"Only in dataset 1: {only1}. Only in dataset 2: {only2}.")
+    new_index = {i: names1.index(s) for i, s in enumerate(names2)}
+
+    # how A writes each trial, looked up while ignoring the order of the stimuli inside a pair
+    written_in_a = {}
+    for key in resp1:
+        written_in_a.setdefault((frozenset(key[0]), frozenset(key[1])), key)
+
+    out_resp, out_rep = {}, {}
+    for key, count in resp2.items():
+        total = rep2[key]
+        (a, b), (c, d) = key
+        key = ((new_index[a], new_index[b]), (new_index[c], new_index[d]))
+        if key not in resp1:
+            first, second = frozenset(key[0]), frozenset(key[1])
+            if (first, second) in written_in_a:
+                key = written_in_a[(first, second)]
+            elif (second, first) in written_in_a:
+                key = written_in_a[(second, first)]
+                count = total - count
+        out_resp[key] = out_resp.get(key, 0) + count
+        out_rep[key] = out_rep.get(key, 0) + total
+    return out_resp, out_rep, names1
 
 
 def pool_observations(resp1, rep1, resp2, rep2):
@@ -157,6 +200,8 @@ def compare(resp1, rep1, stims1, resp2, rep2, stims2,
     def log(msg):
         if verbose:
             print(msg)
+
+    resp2, rep2, stims2 = match_datasets(resp1, rep1, stims1, resp2, rep2, stims2)
 
     start1, start2 = None, None
     if use_warm_start:
