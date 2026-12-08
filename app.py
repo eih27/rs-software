@@ -104,7 +104,7 @@ def compute_disparity(coords1, coords2, stims1=None, stims2=None):
     c2 = coords2 - coords2.mean(axis=0)
     R, _ = orthogonal_procrustes(c1, c2)
     c2_aligned = c2 @ R.T
-    return np.linalg.norm(c1 - c2_aligned, 'fro') ** 2 / np.linalg.norm(c2_aligned, 'fro') ** 2
+    return np.linalg.norm(c1 - c2_aligned, 'fro') ** 2 / np.linalg.norm(c1, 'fro') ** 2
 
 
 def pool_observations(resp1, rep1, resp2, rep2):

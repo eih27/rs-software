@@ -53,7 +53,7 @@ def procrustes_disparity(coords1, stims1, coords2, stims2):
     c1 -= c1.mean(0); c2 -= c2.mean(0)
     R, _ = orthogonal_procrustes(c1, c2)
     c2R = c2 @ R.T
-    return np.linalg.norm(c1 - c2R, 'fro') ** 2 / np.linalg.norm(c2R, 'fro') ** 2, len(shared)
+    return np.linalg.norm(c1 - c2R, 'fro') ** 2 / np.linalg.norm(c1, 'fro') ** 2, len(shared)
 
 
 def match_datasets(resp1, rep1, stims1, resp2, rep2, stims2):
