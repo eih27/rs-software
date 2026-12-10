@@ -39,7 +39,7 @@ SCALAR_FIELDS = [
     "source", "created_utc", "software_version", "git_commit",
     "dataset1", "dataset2", "file1", "file2",
     "dim", "n_surrogates", "max_iterations_real", "max_iterations_surrogate",
-    "learning_rate", "resample_method", "warm_start", "seed_mode",
+    "learning_rate", "resample_method", "warm_start", "seed_mode", "procrustes_scaling",
     "n_shared_stimuli", "n_triads1", "n_triads2",
     "real_disparity", "real_ll1", "real_ll2",
     "surrogate_mean", "surrogate_std", "surrogate_critical_5pct", "n_surrogates_ge_real",
@@ -56,7 +56,7 @@ EXTRA_FIELDS = [
 ]
 SUMMARY_COLUMNS = [
     "dataset1", "dataset2", "dim", "n_surrogates", "max_iterations_real",
-    "max_iterations_surrogate", "resample_method", "real_disparity", "surrogate_mean",
+    "max_iterations_surrogate", "resample_method", "procrustes_scaling", "real_disparity", "surrogate_mean",
     "surrogate_std", "surrogate_critical_5pct", "p_value", "real_ll1", "real_ll2", "source",
     "created_utc",
 ]
@@ -86,7 +86,7 @@ def build_record(*, source, dataset1, dataset2, dim, n_surrogates, real_disparit
                  max_iterations_real=None, max_iterations_surrogate=None,
                  learning_rate=None, resample_method=None, warm_start=None,
                  seed_mode=None, n_shared_stimuli=None, n_triads1=None, n_triads2=None,
-                 extras=None):
+                 procrustes_scaling=False, extras=None):
     """Assemble one result record. Fields that do not apply may be left as None.
     extras: optional dict with any of EXTRA_FIELDS (maps, labels, convergence curves)."""
     disparities = np.asarray(surrogate_disparities, dtype=float).ravel()
@@ -103,7 +103,8 @@ def build_record(*, source, dataset1, dataset2, dim, n_surrogates, real_disparit
         "max_iterations_surrogate": max_iterations_surrogate,
         "learning_rate": learning_rate, "resample_method": resample_method,
         "warm_start": None if warm_start is None else bool(warm_start),
-        "seed_mode": seed_mode, "n_shared_stimuli": n_shared_stimuli,
+        "seed_mode": seed_mode, "procrustes_scaling": bool(procrustes_scaling),
+        "n_shared_stimuli": n_shared_stimuli,
         "n_triads1": n_triads1, "n_triads2": n_triads2,
         "real_disparity": float(real_disparity),
         "real_ll1": None if real_ll1 is None else float(real_ll1),
@@ -219,7 +220,8 @@ surrogate_table.csv         one row per surrogate: log-likelihood of each datase
 coordinates_dataset1.csv    fitted map of dataset 1 (one row per stimulus)
 coordinates_dataset2.csv    fitted map of dataset 2
 aligned_dataset1.csv        both maps restricted to the shared stimuli, centered, with
-aligned_dataset2.csv        dataset 2 rotated onto dataset 1 (the alignment behind the disparity)
+aligned_dataset2.csv        dataset 2 rotated onto dataset 1 (and rescaled if scaling was
+                            allowed): the alignment behind the disparity
 convergence.csv             log-likelihood per triad against iteration for each real fit
 disparity_histogram.html    the surrogate distribution and the real disparity (open in a browser)
 """

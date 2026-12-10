@@ -95,7 +95,7 @@ def align_to_shared_stimuli(coords1, stims1, coords2, stims2):
     return coords1[idx1], coords2[idx2], shared
 
 
-def compute_disparity(coords1, coords2, stims1=None, stims2=None):
+def compute_disparity(coords1, coords2, stims1=None, stims2=None, scaling=False):
     if stims1 is not None and stims2 is not None:
         coords1, coords2, shared = align_to_shared_stimuli(coords1, stims1, coords2, stims2)
         if len(shared) < len(stims1) or len(shared) < len(stims2):
@@ -104,6 +104,8 @@ def compute_disparity(coords1, coords2, stims1=None, stims2=None):
     c2 = coords2 - coords2.mean(axis=0)
     R, _ = orthogonal_procrustes(c1, c2)
     c2_aligned = c2 @ R.T
+    if scaling:
+        c2_aligned = c2_aligned * (np.sum(c1 * c2_aligned) / np.sum(c2_aligned ** 2))
     return np.linalg.norm(c1 - c2_aligned, 'fro') ** 2 / np.linalg.norm(c1, 'fro') ** 2
 
 
@@ -290,6 +292,11 @@ else:
     surrogate_max_iter = max_iterations
     n_surr_conv = 0
 
+# Scaling in Procrustes D. Off by default (JV); changes only how D is computed, not the maps.
+allow_scaling = st.sidebar.checkbox("Allow scaling in Procrustes D", value=False,
+    help="Off: only rotation and reflection are used, so a difference in map size counts toward D. "
+         "On: one map may also be stretched or shrunk to fit the other, so only a difference in shape counts.")
+
 # Random seed for the real dataset A/B fits. The surrogates already seed
 # deterministically per-surrogate (seed = surrogate index), so they don't need
 # this control -- this only governs the real-data fit, decoupled from the
@@ -336,6 +343,7 @@ if st.sidebar.button("Use all defaults", use_container_width=True):
     learning_rate  = DEFAULT_LEARNING_RATE
     print_every    = 50
     real_if_frozen = -1
+    allow_scaling  = False
 
 st.sidebar.markdown("---")
 run_btn = st.sidebar.button("Run analysis", type="primary", use_container_width=True)
@@ -397,7 +405,7 @@ else:
     name2 = os.path.basename(path2).replace('_suniyya.mat', '').replace('.mat', '')
 
 st.subheader(f"{name1}  vs  {name2}")
-st.caption(f"{dim}D · {n_surrogates} surrogates · {max_iterations} max iterations · learning rate {learning_rate} · {resample_method.replace('_', ' ')} · seed: {seed_mode if not show_pooled else 'pooled warm start'}")
+st.caption(f"{dim}D · {n_surrogates} surrogates · {max_iterations} max iterations · learning rate {learning_rate} · {resample_method.replace('_', ' ')} · seed: {seed_mode if not show_pooled else 'pooled warm start'} · scaling {'on' if allow_scaling else 'off'}")
 
 # load files
 with st.spinner("Loading files..."):
@@ -485,14 +493,15 @@ with st.spinner(f"Running {dim}D MDS on dataset 2..."):
 prog.progress(100, text="Real data done.")
 progress_log.empty()
 
-real_disparity = compute_disparity(real_coords1, real_coords2, stims1, stims2)
+real_disparity = compute_disparity(real_coords1, real_coords2, stims1, stims2, allow_scaling)
 final_ll1 = -real_ll1 / total_triads1
 final_ll2 = -real_ll2 / total_triads2
 
 col1, col2, col3 = st.columns(3)
 col1.metric(f"{name1} LL", f"{final_ll1:.4f}", help="Log-likelihood per trial. Closer to 0 = better fit. Best possible model is the empirical choice probability itself.")
 col2.metric(f"{name2} LL", f"{final_ll2:.4f}", help="Log-likelihood per trial. Closer to 0 = better fit.")
-col3.metric("Real Procrustes D", f"{real_disparity:.4f}")
+col3.metric("Real Procrustes D", f"{real_disparity:.4f}",
+            help="Computed with scaling allowed." if allow_scaling else "Computed without scaling.")
 
 # convergence plot
 if residuals1 or residuals2:
@@ -539,7 +548,7 @@ def _run_one_surrogate(args):
                                   log_every=log_every, label="Surrogate A", start_points=start1)
     coords2, ll2, res2 = run_mds(s_resp2, s_rep2, stims2, dim, max_iterations, learning_rate,
                                   log_every=log_every, label="Surrogate B", start_points=start2)
-    disp = compute_disparity(coords1, coords2, stims1, stims2)
+    disp = compute_disparity(coords1, coords2, stims1, stims2, allow_scaling)
     ll_a = -ll1 / sum(s_rep1.values())
     ll_b = -ll2 / sum(s_rep2.values())
     return disp, ll_a, ll_b, res1 if track_conv else [], res2 if track_conv else []
@@ -659,6 +668,8 @@ _a1 = _a1 - _a1.mean(axis=0)
 _a2 = _a2 - _a2.mean(axis=0)
 _rot, _ = orthogonal_procrustes(_a1, _a2)
 _a2 = _a2 @ _rot.T
+if allow_scaling:
+    _a2 = _a2 * (np.sum(_a1 * _a2) / np.sum(_a2 ** 2))
 
 
 def _curve(residuals, total_triads):
@@ -679,6 +690,7 @@ result_record = build_record(
     max_iterations_real=max_iterations, max_iterations_surrogate=surrogate_max_iter,
     learning_rate=learning_rate, resample_method=resample_method, warm_start=show_pooled,
     seed_mode="pooled warm start" if show_pooled else seed_mode,
+    procrustes_scaling=allow_scaling,
     n_shared_stimuli=len(set(stims1) & set(stims2)), n_triads1=total_triads1, n_triads2=total_triads2,
     real_disparity=real_disparity, real_ll1=final_ll1, real_ll2=final_ll2,
     surrogate_disparities=surrogate_disparities,
